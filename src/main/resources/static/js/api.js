@@ -39,133 +39,114 @@ async function handleResponse(response) {
         window.location.href = '/login.html';
         throw new Error('Session expired. Please login again.');
     }
+    
+    const responseData = await response.json().catch(() => ({}));
+    
     if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        if (errorData.errors) {
-            const msgs = Object.entries(errorData.errors)
+        if (responseData.errors) {
+            const msgs = Object.entries(responseData.errors)
                 .map(([field, msg]) => `${field}: ${msg}`)
                 .join('\n');
             throw new Error(msgs);
         }
-        throw new Error(errorData.message || 'Request failed');
+        throw new Error(responseData.message || 'Request failed');
     }
-    return response;
+    return responseData; // Returns the full ApiResponse object
 }
 
 const ApiService = {
 
-    // ========== DEPARTMENT ENDPOINTS ==========
+    // ========== VEHICLE ENDPOINTS ==========
 
-    getAllDepartments: async function () {
-        const response = await fetch(`${API_BASE}/departments`, {
+    getAllVehicles: async function () {
+        const response = await fetch(`${API_BASE}/vehicles`, {
             headers: getAuthHeaders()
         });
-        await handleResponse(response);
-        const data = await response.json();
-        return data.content !== undefined ? data.content : data;
+        const result = await handleResponse(response);
+        // Pageable response structure: result.data.content
+        return result.data.content || [];
     },
 
-    getDepartmentById: async function (id) {
-        const response = await fetch(`${API_BASE}/departments/${id}`, {
+    getVehicleById: async function (id) {
+        const response = await fetch(`${API_BASE}/vehicles/${id}`, {
             headers: getAuthHeaders()
         });
-        await handleResponse(response);
-        return response.json();
+        const result = await handleResponse(response);
+        return result.data;
     },
 
-    createDepartment: async function (data) {
-        const response = await fetch(`${API_BASE}/departments`, {
+    registerVehicle: async function (data) {
+        const response = await fetch(`${API_BASE}/vehicles`, {
             method: 'POST',
             headers: getAuthHeaders(),
             body: JSON.stringify(data)
         });
-        await handleResponse(response);
-        return response.json();
+        const result = await handleResponse(response);
+        return result.data;
     },
 
-    updateDepartment: async function (id, data) {
-        const response = await fetch(`${API_BASE}/departments/${id}`, {
+    updateVehicle: async function (id, data) {
+        const response = await fetch(`${API_BASE}/vehicles/${id}`, {
             method: 'PUT',
             headers: getAuthHeaders(),
             body: JSON.stringify(data)
         });
-        await handleResponse(response);
-        return response.json();
+        const result = await handleResponse(response);
+        return result.data;
     },
 
-    deleteDepartment: async function (id) {
-        const response = await fetch(`${API_BASE}/departments/${id}`, {
+    deleteVehicle: async function (id) {
+        const response = await fetch(`${API_BASE}/vehicles/${id}`, {
             method: 'DELETE',
             headers: getAuthHeaders()
         });
         await handleResponse(response);
-    },
-
-    // ========== EMPLOYEE ENDPOINTS ==========
-
-    getAllEmployees: async function () {
-        const response = await fetch(`${API_BASE}/employees`, {
-            headers: getAuthHeaders()
-        });
-        await handleResponse(response);
-        const data = await response.json();
-        return data.content !== undefined ? data.content : data;
-    },
-
-    getEmployeeById: async function (id) {
-        const response = await fetch(`${API_BASE}/employees/${id}`, {
-            headers: getAuthHeaders()
-        });
-        await handleResponse(response);
-        return response.json();
-    },
-
-    getEmployeesByDepartment: async function (departmentId) {
-        const response = await fetch(`${API_BASE}/employees/department/${departmentId}`, {
-            headers: getAuthHeaders()
-        });
-        await handleResponse(response);
-        return response.json();
-    },
-
-    // Search employees by keyword
-    searchEmployees: async function (keyword) {
-        const response = await fetch(`${API_BASE}/employees/search?keyword=${encodeURIComponent(keyword)}`, {
-            headers: getAuthHeaders()
-        });
-        await handleResponse(response);
-        const data = await response.json();
-        return data.content !== undefined ? data.content : data;
-    },
-
-    createEmployee: async function (data) {
-        const response = await fetch(`${API_BASE}/employees`, {
-            method: 'POST',
-            headers: getAuthHeaders(),
-            body: JSON.stringify(data)
-        });
-        await handleResponse(response);
-        return response.json();
-    },
-
-    updateEmployee: async function (id, data) {
-        const response = await fetch(`${API_BASE}/employees/${id}`, {
-            method: 'PUT',
-            headers: getAuthHeaders(),
-            body: JSON.stringify(data)
-        });
-        await handleResponse(response);
-        return response.json();
-    },
-
-    deleteEmployee: async function (id) {
-        const response = await fetch(`${API_BASE}/employees/${id}`, {
-            method: 'DELETE',
-            headers: getAuthHeaders()
-        });
-        await handleResponse(response);
+        return true;
     }
 };
+
+// ========== DASHBOARD UI LOGIC ==========
+if (window.location.pathname === '/' || window.location.pathname.endsWith('index.html')) {
+    document.addEventListener('DOMContentLoaded', async () => {
+        if (!checkAuth()) return;
+
+        document.getElementById('welcomeUser').textContent = getUsername();
+
+        try {
+            const vehicles = await ApiService.getAllVehicles();
+
+            // Update stats
+            document.getElementById('totalVehicles').textContent = vehicles.length;
+
+            // Update table
+            const tableBody = document.getElementById('recentVehiclesBody');
+            tableBody.innerHTML = '';
+
+            if (vehicles.length === 0) {
+                tableBody.innerHTML = '<tr><td colspan="5" style="text-align:center;">No vehicles found. Register your first vehicle!</td></tr>';
+                return;
+            }
+
+            // Show last 5 vehicles
+            const recent = vehicles.slice(-5).reverse();
+            recent.forEach(v => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${v.make}</td>
+                    <td>${v.model}</td>
+                    <td>${v.year}</td>
+                    <td><span class="badge">${v.licensePlate}</span></td>
+                    <td>${v.ownerUsername}</td>
+                `;
+                tableBody.appendChild(tr);
+            });
+
+        } catch (error) {
+            console.error('Dashboard error:', error);
+            alert('Error loading dashboard data: ' + error.message);
+        }
+    });
+}
 
 // ========== TOAST NOTIFICATION ==========
 function showToast(message, type = 'success') {
